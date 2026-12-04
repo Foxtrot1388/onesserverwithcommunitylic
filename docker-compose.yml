@@ -1,0 +1,47 @@
+services:
+  oneserver:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    image: onec-server:8.3.26.1656
+    container_name: onec-server
+    hostname: onec-server
+    # host-сеть: NAT Docker Desktop ломает проверку 1С «клиент и сервер
+    # на одном компьютере» — с host networking подключения идут с 127.0.0.1.
+    # Порты (1540, 1541, 1545, 1560-1591) доступны на localhost Windows.
+    network_mode: host
+    extra_hosts:
+      - "onec-server:127.0.0.1"   # имя кластера внутри контейнера
+      - "postgres:127.0.0.1"      # СУБД в той же host-сети
+    volumes:
+      - srv-data:/var/lib/1cv8     # кластер (реестр, списки ИБ)
+      - licenses:/var/1C/licenses  # программные лицензии (комьюнити)
+    environment:
+      SRV_DATA_DIR: /var/lib/1cv8
+      SRV_PORT: "1540"
+      SRV_REG_PORT: "1541"
+      SRV_PORT_RANGE: "1560:1591"
+      # SRV_DEBUG: "-debug all"    # раскомментировать для отладки
+    restart: unless-stopped
+    depends_on:
+      - postgres
+
+  # СУБД для информационных баз — PostgreSQL со специальным патчем 1С
+  # (расширения mchar/fulleq; ванильный postgres не подходит)
+  postgres:
+    image: whitemanprk/postgres-1c:16.13-1.1C-stable
+    container_name: onec-postgres
+    network_mode: host   # порт 5432 доступен на localhost Windows
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: template1
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+      - ./docker/postgres-initdb:/docker-entrypoint-initdb.d:ro
+    restart: unless-stopped
+
+volumes:
+  srv-data:
+  pg-data:
+  licenses:
